@@ -95,6 +95,8 @@ type HeldMember = Pick<MemberView, "id" | "name" | "email" | "loveLanguages"> & 
 
 type HeldTopic = Omit<TopicView, "private"> & { readonly privateSince: string | null; readonly addedAt: string };
 
+type HeldReveal = { readonly meetingId: MeetingId; readonly memberId: MemberId; readonly givenAt: string };
+
 type HeldHouseholdInvite = {
   readonly joinCode: JoinCode;
   readonly expiresAt: Date;
@@ -109,6 +111,7 @@ type HeldHousehold = Pick<HouseholdView, "id" | "language" | "timeZone"> & {
   readonly actionItemsDone: readonly ActionItemId[];
   readonly chosenOwners: ReadonlyMap<ActionItemId, MemberId>;
   readonly meetings: readonly MeetingView[];
+  readonly reveals: readonly HeldReveal[];
   readonly recurrence?: MeetingRecurrence;
   readonly calendarInviteHeld?: string | undefined;
   readonly householdInvite?: HeldHouseholdInvite | undefined;
@@ -163,20 +166,21 @@ const toHouseholdView = ({ id, language, timeZone, members }: HeldHousehold, vie
 
 const isMemberOf = (household: HeldHousehold, memberId: MemberId) => household.members.some(({ id }) => id === memberId);
 
-const latestConsentGivenAt = ({ meetings }: HeldHousehold) =>
-  meetings.flatMap(({ consent }) => consent?.givenAt ?? []).toSorted().at(-1);
+const isRevealed = (topic: HeldTopic, { reveals }: HeldHousehold) =>
+  topic.privateSince === null ||
+  reveals.some(({ memberId, givenAt }) => memberId === topic.author && topic.privateSince !== null && topic.privateSince <= givenAt);
 
-const isRevealed = (topic: HeldTopic, revealedUpTo: string | undefined) =>
-  topic.privateSince === null || (revealedUpTo !== undefined && topic.privateSince <= revealedUpTo);
+const topicIsVisible = (household: HeldHousehold, you: MemberId) => (topic: HeldTopic) =>
+  topic.author === you || isRevealed(topic, household);
 
-const topicIsVisible = (revealedUpTo: string | undefined, you: MemberId) => (topic: HeldTopic) =>
-  topic.author === you || isRevealed(topic, revealedUpTo);
+const topicsVisibleTo = ({ household, you }: Pick<Caller, "household" | "you">) => household.topics.filter(topicIsVisible(household, you));
 
-const topicsVisibleTo = ({ household, you }: Pick<Caller, "household" | "you">) =>
-  household.topics.filter(topicIsVisible(latestConsentGivenAt(household), you));
+const topicsRevealedToAll = (household: HeldHousehold) => household.topics.filter((topic) => isRevealed(topic, household));
 
-const topicsRevealedToAll = (household: HeldHousehold) =>
-  household.topics.filter((topic) => isRevealed(topic, latestConsentGivenAt(household)));
+const withReveal = (household: HeldHousehold, reveal: HeldReveal): HeldHousehold =>
+  household.reveals.some(({ meetingId, memberId }) => meetingId === reveal.meetingId && memberId === reveal.memberId)
+    ? household
+    : { ...household, reveals: [...household.reveals, reveal] };
 
 const toTopicView = ({ id, text, privateSince, author }: HeldTopic): TopicView => ({
   id,
@@ -552,6 +556,7 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
         actionItemsDone: [],
         chosenOwners: new Map(),
         meetings: [],
+        reveals: [],
       };
       hold(household);
       return ok(toHouseholdView(household, identity));
@@ -606,7 +611,7 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       hold({
         ...household,
         members: household.members.map((member) => (member.id === you ? { id: member.id, name: member.name, loveLanguages: [] } : member)),
-        topics: household.topics.filter((topic) => topic.author !== you || isRevealed(topic, latestConsentGivenAt(household))),
+        topics: household.topics.filter((topic) => topic.author !== you || isRevealed(topic, household)),
         householdInvite: undefined,
       });
       endAccessOf(identity);
@@ -645,7 +650,7 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
         },
         sections: {
           topics: household.topics
-            .filter(topicIsVisible(undefined, you))
+            .filter(topicIsVisible({ ...household, reveals: [] }, you))
             .map((topic) => ({ ...toTopicView(topic), addedAt: topic.addedAt })),
           importantDates: household.importantDates.map((date) => ({ ...date, addedAt: exportedAt })),
           actionItems: {
@@ -880,16 +885,28 @@ export const makeFakeLovekeepApi = (options: { readonly now?: () => Date } = {})
       if (elsewhere) return err(meetingIsInProgress(meeting) ? elsewhere : "meeting-not-in-progress");
       if (meeting.consent) return ok(seenBy(found.value, meeting, phoneId));
       if (!meetingIsInProgress(meeting)) return err("meeting-not-in-progress");
+      const givenAt = now().toISOString();
       const consented: MeetingView = {
         ...meeting,
         consent: {
-          givenAt: now().toISOString(),
+          givenAt,
           recordingMemberId: you,
           members: household.members.map(({ id, name }) => ({ id, name })),
         },
       };
-      replaceMeeting(household, consented);
+      replaceMeeting(withReveal(household, { meetingId, memberId: you, givenAt }), consented);
       return ok(seenBy(found.value, consented, phoneId));
+    },
+
+    revealPrivateTopics: async (sessionToken, meetingId) => {
+      const found = householdOf("revealPrivateTopics", sessionToken);
+      if (!found.ok) return found;
+      const { household, you } = found.value;
+      const meeting = meetingOf(household, meetingId);
+      if (!meeting) return err("meeting-not-found");
+      if (!meetingIsInProgress(meeting)) return err("meeting-not-in-progress");
+      hold(withReveal(household, { meetingId, memberId: you, givenAt: now().toISOString() }));
+      return ok(undefined);
     },
 
     getMeeting: async (sessionToken, meetingId) => {

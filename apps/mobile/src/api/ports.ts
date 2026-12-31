@@ -53,6 +53,7 @@ import type {
 } from "../action-items/core";
 import type { LoadAgendaError } from "../agenda/core";
 import type { RecordConsentError } from "../consent/core";
+import type { RevealPrivateTopicsError } from "../home/reveal";
 import type {
   CancelHouseholdInviteError,
   ConfirmWaitingJoinError,
@@ -193,6 +194,10 @@ export type LovekeepApi = {
     sessionToken: string,
     meetingId: MeetingId,
   ) => Promise<Result<MeetingView, RecordConsentError>>;
+  readonly revealPrivateTopics: (
+    sessionToken: string,
+    meetingId: MeetingId,
+  ) => Promise<Result<void, RevealPrivateTopicsError>>;
   readonly getMeeting: (
     sessionToken: string,
     meetingId: MeetingId,

@@ -40,6 +40,8 @@ import {
 import { EndMeeting, type EndingAMeeting } from "./EndMeeting";
 import { LastMeeting } from "./LastMeeting";
 import { OpenActionItems } from "./OpenActionItems";
+import { offersReveal } from "./reveal";
+import { RevealPrivateTopics } from "./RevealPrivateTopics";
 import { useHomeSections } from "./useHomeSections";
 import { useNextMeeting } from "./useNextMeeting";
 
@@ -121,6 +123,7 @@ const NextStep = (props: {
         <>
           {action.keptRecordingOf && <RecordingKept meetingId={action.keptRecordingOf} />}
           <Notice message={heldElsewhereText(t, action.held)} />
+          {offersReveal(action) && <RevealPrivateTopics key={`reveal-${action.meetingId}`} meetingId={action.meetingId} partnerName={ending.partnerName} />}
           <EndMeeting key={action.meetingId} meetingId={action.meetingId} heldOn={action.held} keptRecordingOf={action.keptRecordingOf} {...ending} />
         </>
       );

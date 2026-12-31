@@ -119,7 +119,7 @@ export const translations = {
       title: "Invite your partner",
       offer: "Lovekeep works best when you each have it on your own phone.",
       intro:
-        "{{partner}} can join you from their own phone. They'll see what you've put in Lovekeep so far, past meetings included. A private topic stays hidden only until the first meeting you both agree to record after you make it private.",
+        "{{partner}} can join you from their own phone. They'll see what you've put in Lovekeep so far, past meetings included. Each private topic stays hidden until its author shows it, from their own phone, at a meeting after they make it private.",
       getCode: "Get a code",
       codeTitle: "Your code",
       worksUntil: "It works once, until {{when}}.",
@@ -158,7 +158,7 @@ export const translations = {
         "They're not waiting any more, but your code still works, so they could use it again. If it wasn't your partner, cancel the code.",
       usedAgain:
         "The last person stopped waiting, and your code has been used again. Check your partner's phone again before you answer.",
-      joined: "{{partner}} has joined. You now share everything in Lovekeep. A private topic stays hidden only until the first meeting you both agree to record after you make it private.",
+      joined: "{{partner}} has joined. You now share everything in Lovekeep. Each private topic stays hidden until its author shows it, from their own phone, at a meeting after they make it private.",
       goHome: "Go to Home",
     },
     join: {
@@ -205,6 +205,11 @@ export const translations = {
       meetingStarted: "Your meeting has started.",
       consentNeeded: "Your meeting has started. Lovekeep records only once you've both agreed.",
       giveConsent: "Agree to recording",
+      revealPrompt: "Your private topics show to {{partner}} only once you choose to show them, here on your own phone.",
+      reveal: "Show my private topics to {{partner}}",
+      revealed:
+        "Your private topics now show to {{partner}}. Any you make private from now on stay hidden until you show them at another meeting.",
+      revealTooLate: "This meeting is over, so your private topics stay hidden. You can show them at your next meeting.",
       record: "Record the meeting",
       endMeeting: "End this meeting",
       recordingKept:
@@ -357,7 +362,7 @@ export const translations = {
       addedPrivate: "Private topic added to your list",
       addPrivate: "Make it private",
       privateHint:
-        "A private topic is kept out of notifications, calendar invites and agenda previews until the next meeting you both agree to record.",
+        "A private topic is kept out of notifications, calendar invites and agenda previews until you show it, from your own phone, at a meeting. Agreeing to record a meeting on your phone shows yours.",
       privateOnlyYourOwn: "Only your own topics can be private. This one won't be.",
       private: "Private",
       editTopic: "Edit topic",
@@ -384,7 +389,7 @@ export const translations = {
       inProgress: "Your meeting is under way.",
       newTopics: "New topics",
       noNewTopics: "No topics to show yet.",
-      privateHintBefore: "Private topics appear here once you both agree to record the meeting.",
+      privateHintBefore: "Private topics appear here once their author shows them at a meeting.",
       importantDates: "Coming up",
       noImportantDates: "No important dates in the next {{days}} days.",
       importantDateOn: "{{kind}} · {{day}}",
@@ -539,7 +544,7 @@ export const translations = {
       leave: "Leave",
       leaveQuestion: "Leave this household?",
       leaveBody:
-        "You're signed out on every phone and can't see anything here any more. {{partner}} keeps your name, your topics, your to-dos, and the meetings and dates. Topics you've made private since the last meeting you both agreed to record are deleted for good. Your email address and your love languages come off your name. If Lovekeep emailed you a calendar invite, the meetings stay on your calendar and Lovekeep keeps that address until the meeting schedule next changes. Then it emails you a cancellation. To come back, you'd need a new code from {{partner}}, who'd have to let you in. If you'd like a copy of your data, export it first.",
+        "You're signed out on every phone and can't see anything here any more. {{partner}} keeps your name, your topics, your to-dos, and the meetings and dates. Topics you've made private since you last showed your private topics at a meeting are deleted for good. Your email address and your love languages come off your name. If Lovekeep emailed you a calendar invite, the meetings stay on your calendar and Lovekeep keeps that address until the meeting schedule next changes. Then it emails you a cancellation. To come back, you'd need a new code from {{partner}}, who'd have to let you in. If you'd like a copy of your data, export it first.",
       stay: "Stay",
       signInAgainToLeave: "This phone is no longer signed in. Sign in again to check whether you've left.",
       partnerHasLeft: "You're now the only one here, so there's nobody to leave this household to. You can delete it instead.",
