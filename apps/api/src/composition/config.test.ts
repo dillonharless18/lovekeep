@@ -44,6 +44,7 @@ describe("readConfig", () => {
       adapters: "fakes",
       host: "127.0.0.1",
       port: 3000,
+      callerAddressSource: { kind: "socket" },
       audioUploadOrigin: "http://127.0.0.1:3000",
     });
   });
@@ -94,11 +95,11 @@ describe("readConfig", () => {
   it("trusts the proxies it's given by address", () => {
     expect(
       readConfig({ ...postgres, LOVEKEEP_TRUSTED_PROXIES: "10.0.0.0/8, 192.168.1.5" }),
-    ).toMatchObject({ trustedProxies: ["10.0.0.0/8", "192.168.1.5"] });
+    ).toMatchObject({ callerAddressSource: { kind: "trusted-proxies", proxies: ["10.0.0.0/8", "192.168.1.5"] } });
   });
 
-  it("trusts no proxy unless given its addresses", () => {
-    expect(readConfig(postgres)).not.toHaveProperty("trustedProxies");
+  it("takes a caller's address from the socket unless told another source", () => {
+    expect(readConfig(postgres)).toMatchObject({ callerAddressSource: { kind: "socket" } });
   });
 
   it.each(["true", "1", "everything", "10.0.0.0/99"])(
@@ -109,6 +110,49 @@ describe("readConfig", () => {
       );
     },
   );
+
+  it.each([
+    { adapters: "Postgres", env: postgres },
+    { adapters: "all-fakes", env: { LOVEKEEP_ADAPTERS: "fakes" } },
+  ])("reads the header that names a caller's address, given in any case, for the $adapters API", ({ env }) => {
+    expect(readConfig({ ...env, LOVEKEEP_CALLER_ADDRESS_HEADER: "LOVEKEEP-CALLER-ADDRESS" })).toMatchObject({
+      callerAddressSource: { kind: "header", name: "lovekeep-caller-address" },
+    });
+  });
+
+  it.each(["X-Forwarded-For", "Authorization", "lovekeep-caller-adress", "lovekeep-caller-address ", ""])(
+    "refuses to read a caller's address from a header named %j, which the front door doesn't overwrite",
+    (value) => {
+      expect(() => readConfig({ ...postgres, LOVEKEEP_CALLER_ADDRESS_HEADER: value })).toThrow(
+        /^LOVEKEEP_CALLER_ADDRESS_HEADER must be lovekeep-caller-address/,
+      );
+    },
+  );
+
+  it("refuses two sources of a caller's address", () => {
+    const both = { LOVEKEEP_CALLER_ADDRESS_HEADER: "lovekeep-caller-address", LOVEKEEP_TRUSTED_PROXIES: "10.0.0.0/8" };
+
+    expect(() => readConfig({ ...postgres, ...both })).toThrow(
+      "LOVEKEEP_CALLER_ADDRESS_HEADER and LOVEKEEP_TRUSTED_PROXIES can't both be set: a caller's address has one source",
+    );
+  });
+
+  describe("in production", () => {
+    const inProduction = { ...postgres, NODE_ENV: "production", EXPO_ACCESS_TOKEN: "expo-access-token" };
+
+    it("refuses to start with no source of a caller's address but the socket, which callers behind a front door share", () => {
+      expect(() => readConfig(inProduction)).toThrow(
+        "LOVEKEEP_CALLER_ADDRESS_HEADER or LOVEKEEP_TRUSTED_PROXIES is required in production: behind a front door, every caller would otherwise share one request limit",
+      );
+    });
+
+    it.each([
+      { setting: "LOVEKEEP_CALLER_ADDRESS_HEADER", value: "lovekeep-caller-address", kind: "header" },
+      { setting: "LOVEKEEP_TRUSTED_PROXIES", value: "10.0.0.0/8", kind: "trusted-proxies" },
+    ])("starts with $setting alone", ({ setting, value, kind }) => {
+      expect(readConfig({ ...inProduction, [setting]: value })).toMatchObject({ callerAddressSource: { kind } });
+    });
+  });
 
   it("refuses the all-fakes API in production", () => {
     expect(() => readConfig({ LOVEKEEP_ADAPTERS: "fakes", NODE_ENV: "production" })).toThrow(
@@ -121,6 +165,7 @@ describe("readConfig", () => {
       adapters: "postgres",
       host: "0.0.0.0",
       port: 8080,
+      callerAddressSource: { kind: "socket" },
       databaseUrl: "postgres://localhost/lovekeep",
       appleAudiences: ["app.lovekeep"],
       googleAudiences: [],
@@ -154,9 +199,14 @@ describe("readConfig", () => {
   it.each(["development", "production"])(
     "leaves Google sign-in off in %s until a Google client is configured",
     (nodeEnv) => {
-      expect(readConfig({ ...postgres, NODE_ENV: nodeEnv, EXPO_ACCESS_TOKEN: "expo-access-token" })).toMatchObject({
-        googleAudiences: [],
-      });
+      expect(
+        readConfig({
+          ...postgres,
+          NODE_ENV: nodeEnv,
+          EXPO_ACCESS_TOKEN: "expo-access-token",
+          LOVEKEEP_CALLER_ADDRESS_HEADER: "lovekeep-caller-address",
+        }),
+      ).toMatchObject({ googleAudiences: [] });
     },
   );
 
@@ -293,6 +343,7 @@ describe("readConfig", () => {
           NODE_ENV: "production",
           LOVEKEEP_INVITE_SENDER_ADDRESS: "meetings@lovekeep.app",
           EXPO_ACCESS_TOKEN: "expo-access-token",
+          LOVEKEEP_CALLER_ADDRESS_HEADER: "lovekeep-caller-address",
         }),
       ).toMatchObject({ calendarInvites: { senderAddress: "meetings@lovekeep.app" } });
     });

@@ -71,6 +71,7 @@ import type { Households } from "../households/shell";
 import type { ImportantDates } from "../important-dates/shell";
 import { errorNameOf } from "../logging/error-name";
 import type { Meetings } from "../meetings/shell";
+import { callerAddress, type CallerAddressSource } from "../request-limits/core";
 import type { RequestLimits } from "../request-limits/shell";
 import type { Scheduling } from "../scheduling/shell";
 import type { Identity } from "../sessions/core";
@@ -246,7 +247,11 @@ const ImportantDateParams = z.object({ id: ImportantDateId });
 
 class RateLimited extends Error {}
 
-const perAddress = (name: string) => ({ ip }: FastifyRequest) => `${name}:${normalizeIP(ip)}`;
+const addressKeysFrom =
+  (source: CallerAddressSource) =>
+  (limit: string) =>
+  ({ ip, headers }: FastifyRequest) =>
+    `${limit}:${normalizeIP(callerAddress({ source, headers, addressWithoutHeader: ip }))}`;
 
 const fastifyClientErrorStatusOf = (error: unknown): number | undefined => {
   const { code, statusCode } = error as { readonly code?: unknown; readonly statusCode?: unknown };
@@ -262,14 +267,16 @@ const clientErrorStatusOf = (error: unknown, request: FastifyRequest) =>
 export const buildServer = (
   deps: ServerDeps,
   options: {
-    readonly trustedProxies?: readonly string[];
+    readonly callerAddressSource: CallerAddressSource;
     readonly extraRoutes?: FastifyPluginAsync | undefined;
     readonly requestTimeoutMs?: number | undefined;
-  } = {},
+  },
 ) => {
   const requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
+  const { callerAddressSource } = options;
+  const addressKey = addressKeysFrom(callerAddressSource);
   const server = Fastify({
-    ...(options.trustedProxies ? { trustProxy: [...options.trustedProxies] } : {}),
+    ...(callerAddressSource.kind === "trusted-proxies" ? { trustProxy: [...callerAddressSource.proxies] } : {}),
     bodyLimit: BODY_LIMIT_BYTES,
     requestTimeout: requestTimeoutMs,
     http: {
@@ -309,7 +316,7 @@ export const buildServer = (
       "/sessions",
       {
         config: {
-          rateLimit: { max: SIGN_IN_ATTEMPTS_PER_MINUTE, timeWindow: "1 minute", keyGenerator: perAddress("sign-in") },
+          rateLimit: { max: SIGN_IN_ATTEMPTS_PER_MINUTE, timeWindow: "1 minute", keyGenerator: addressKey("sign-in") },
         },
       },
       async (request, reply) => {
@@ -333,7 +340,7 @@ export const buildServer = (
 
     signedIn.addHook(
       "onRequest",
-      signedIn.rateLimit({ max: REQUESTS_PER_MINUTE, timeWindow: "1 minute", keyGenerator: perAddress("signed-in-routes") }),
+      signedIn.rateLimit({ max: REQUESTS_PER_MINUTE, timeWindow: "1 minute", keyGenerator: addressKey("signed-in-routes") }),
     );
 
     signedIn.addHook("onRequest", async (request, reply) => {

@@ -27,7 +27,7 @@ type Headers = { readonly authorization: string };
 
 const fakesServer = () => {
   const composition = composeWithFakes({ audioSlotOrigin: () => origin });
-  const server = buildServer(composition, { extraRoutes: composition.extraRoutes });
+  const server = buildServer(composition, { callerAddressSource: { kind: "socket" }, extraRoutes: composition.extraRoutes });
   const signIn = async (provider: IdentityProvider) => {
     const signedIn = await server.inject({
       method: "POST",

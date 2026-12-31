@@ -1,13 +1,14 @@
 import { z } from "zod";
 import type { BlobAudioStoreConfig } from "../audio/blob-audio-store";
 import type { StorageAccountConfig } from "../azure-storage/https-client";
+import type { CallerAddressSource } from "../request-limits/core";
 import type { RemindersOnPostgresConfig } from "./postgres-reminders";
 import { WORK_QUEUE_NAME, type StorageQueueWorkQueueConfig } from "../work-queue/storage-queue-work-queue";
 
 export type Config = {
   readonly host: string;
   readonly port: number;
-  readonly trustedProxies?: readonly string[];
+  readonly callerAddressSource: CallerAddressSource;
 } & (
   | { readonly adapters: "fakes"; readonly audioUploadOrigin: string }
   | {
@@ -199,24 +200,46 @@ const appleAudiencesFrom = (env: Env, production: boolean) => {
 
 type Machine = { readonly networkAddress: () => string | undefined };
 
+const FRONT_DOOR_HEADER = "lovekeep-caller-address";
+
+const frontDoorHeaderFrom = (name: string): CallerAddressSource => {
+  if (name.toLowerCase() !== FRONT_DOOR_HEADER) {
+    throw new Error(
+      `LOVEKEEP_CALLER_ADDRESS_HEADER must be ${FRONT_DOOR_HEADER}, the only header the front door overwrites: ${name}`,
+    );
+  }
+  return { kind: "header", name: FRONT_DOOR_HEADER };
+};
+
+const callerAddressSourceFrom = (env: Env): CallerAddressSource => {
+  const { LOVEKEEP_CALLER_ADDRESS_HEADER: header, LOVEKEEP_TRUSTED_PROXIES: proxies } = env;
+  if (header !== undefined && proxies !== undefined) {
+    throw new Error(
+      "LOVEKEEP_CALLER_ADDRESS_HEADER and LOVEKEEP_TRUSTED_PROXIES can't both be set: a caller's address has one source",
+    );
+  }
+  if (header !== undefined) return frontDoorHeaderFrom(header);
+  return proxies === undefined ? { kind: "socket" } : { kind: "trusted-proxies", proxies: trustedProxiesFrom(proxies) };
+};
+
 type SettingsEveryAdapterSetReads = {
   readonly env: Env;
   readonly production: boolean;
   readonly port: number;
-  readonly trustedProxySetting: Pick<Config, "trustedProxies">;
+  readonly callerAddressSource: CallerAddressSource;
 };
 
 const fakesConfigFrom = (
-  { env, production, port, trustedProxySetting }: SettingsEveryAdapterSetReads,
+  { env, production, port, callerAddressSource }: SettingsEveryAdapterSetReads,
   machine: Machine,
 ): Config => {
   if (production) throw new Error("The all-fakes API can't run in production");
   const host = env.LOVEKEEP_LISTEN_ON_NETWORK === "1" ? "0.0.0.0" : "127.0.0.1";
   const audioUploadOrigin = fakeAudioUploadOriginFrom(env, host, port, machine.networkAddress);
-  return { adapters: "fakes", host, port, audioUploadOrigin, ...trustedProxySetting };
+  return { adapters: "fakes", host, port, callerAddressSource, audioUploadOrigin };
 };
 
-const postgresConfigFrom = ({ env, production, port, trustedProxySetting }: SettingsEveryAdapterSetReads): Config => {
+const postgresConfigFrom = ({ env, production, port, callerAddressSource }: SettingsEveryAdapterSetReads): Config => {
   const databaseUrl = required(env, "DATABASE_URL");
   const appleAudiences = appleAudiencesFrom(env, production);
   const googleAudiences = googleAudiencesFrom(env.GOOGLE_AUDIENCES);
@@ -225,11 +248,16 @@ const postgresConfigFrom = ({ env, production, port, trustedProxySetting }: Sett
   const audioStorage = audioStorageFrom(env, production);
   const workQueue = workQueueFrom(env, production);
   if (production && !env.EXPO_ACCESS_TOKEN) throw new Error("EXPO_ACCESS_TOKEN is required in production");
+  if (production && callerAddressSource.kind === "socket") {
+    throw new Error(
+      "LOVEKEEP_CALLER_ADDRESS_HEADER or LOVEKEEP_TRUSTED_PROXIES is required in production: behind a front door, every caller would otherwise share one request limit",
+    );
+  }
   return {
     adapters: "postgres",
     host: "0.0.0.0",
     port,
-    ...trustedProxySetting,
+    callerAddressSource,
     databaseUrl,
     appleAudiences,
     googleAudiences,
@@ -246,8 +274,7 @@ export const readConfig = (env: Env, machine: Machine = { networkAddress: () => 
     env,
     production: env.NODE_ENV === "production",
     port: env.PORT === undefined ? 3000 : parse(env, "PORT", env.LOVEKEEP_ADAPTERS === "fakes" ? PortOrWhicheverIsFree : Port),
-    trustedProxySetting:
-      env.LOVEKEEP_TRUSTED_PROXIES === undefined ? {} : { trustedProxies: trustedProxiesFrom(env.LOVEKEEP_TRUSTED_PROXIES) },
+    callerAddressSource: callerAddressSourceFrom(env),
   };
   if (env.LOVEKEEP_ADAPTERS === "fakes") return fakesConfigFrom(shared, machine);
   if (env.LOVEKEEP_ADAPTERS === "postgres") return postgresConfigFrom(shared);

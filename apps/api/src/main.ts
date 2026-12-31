@@ -21,7 +21,7 @@ const composition =
     ? composeWithFakes({ audioSlotOrigin: () => originOnPort(config.audioUploadOrigin, listeningPort()) })
     : await composeWithPostgres(config);
 const server = buildServer(composition, {
-  ...(config.trustedProxies === undefined ? {} : { trustedProxies: config.trustedProxies }),
+  callerAddressSource: config.callerAddressSource,
   extraRoutes: composition.extraRoutes,
   requestTimeoutMs: composition.requestTimeoutMs,
 });

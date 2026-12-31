@@ -8,7 +8,7 @@ const origin = "http://192.0.2.10:3000";
 
 const signedInOnFakes = async () => {
   const composition = composeWithFakes({ audioSlotOrigin: () => origin });
-  const server = buildServer(composition, { extraRoutes: composition.extraRoutes });
+  const server = buildServer(composition, { callerAddressSource: { kind: "socket" }, extraRoutes: composition.extraRoutes });
   const signedIn = await server.inject({
     method: "POST",
     url: "/sessions",
@@ -39,6 +39,7 @@ describe("the all-fakes server's audio uploads", () => {
     const composition = composeWithFakes({ audioSlotOrigin: () => origin });
 
     const server = buildServer(composition, {
+      callerAddressSource: { kind: "socket" },
       extraRoutes: composition.extraRoutes,
       requestTimeoutMs: composition.requestTimeoutMs,
     });
@@ -95,7 +96,7 @@ describe("the all-fakes server's audio uploads", () => {
 
   it("leaves the route out of a server not given the fake uploads", async () => {
     const { slot } = await signedInOnFakes();
-    const server = buildServer(composeWithFakes({ audioSlotOrigin: () => origin }));
+    const server = buildServer(composeWithFakes({ audioSlotOrigin: () => origin }), { callerAddressSource: { kind: "socket" } });
 
     const put = await server.inject({ method: "PUT", url: pathOf(slot.url), payload: Buffer.from([1]) });
 

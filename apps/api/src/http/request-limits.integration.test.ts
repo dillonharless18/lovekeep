@@ -44,7 +44,10 @@ const makeInstances = () => {
   const start = (url = databaseUrl) => {
     const ownConnections = connectDatabase(url);
     const requestCounter = makePostgresRequestCounter(ownConnections, secret);
-    const server = buildServer({ ...everythingElse, requestLimits: makeRequestLimits({ requestCounter, clock }) });
+    const server = buildServer(
+      { ...everythingElse, requestLimits: makeRequestLimits({ requestCounter, clock }) },
+      { callerAddressSource: { kind: "socket" } },
+    );
     let stopping: Promise<void> | undefined;
     const stop = () => (stopping ??= server.close().then(() => ownConnections.destroy()));
     stopAll.push(stop);
