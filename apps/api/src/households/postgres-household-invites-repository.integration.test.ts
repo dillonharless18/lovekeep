@@ -1,21 +1,18 @@
 import { err, formatJoinCode, JOIN_CODE_LENGTH, joinCodeFrom, ok, WaitingJoinId } from "@lovekeep/shared";
 import { sql, type Kysely, type Transaction } from "kysely";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import type { Database } from "../postgres/database";
 import { makePostgresSessionsRepository } from "../sessions/postgres-sessions-repository";
 import { makeFreshDatabases } from "../testing/fresh-databases";
 import { alexAndSam, jordanAndRiley, rileyId, samId } from "../testing/households";
 import { redeemingWhileSignedIn } from "../testing/redeeming";
-import { queuedBehind } from "../testing/postgres-locks";
+import { queuedBehind, waitsForLocks } from "../testing/postgres-locks";
 import { storeHouseholds } from "../testing/postgres-households";
-import { LOCK_WAITS_TEST_LIMIT_MS } from "../testing/time-limits";
 import { describeHouseholdDataOwner } from "./household-data-owner.shared-suite";
 import type { WaitingJoin } from "./household-invites-core";
 import { describeHouseholdInvitesRepository } from "./household-invites-repository.shared-suite";
 import { makePostgresHouseholdInvitesRepository } from "./postgres-household-invites-repository";
 import { waitingJoinsExportSection, waitingJoinsOwnerSubject } from "./waiting-joins-data-subject";
-
-vi.setConfig({ testTimeout: LOCK_WAITS_TEST_LIMIT_MS });
 
 const databases = makeFreshDatabases();
 let db: Kysely<Database>;
@@ -109,13 +106,13 @@ const samWaiting = async () => {
   return operations;
 };
 
-it("keeps one person waiting when two redeems are both under way before either finishes", async () => {
+it("keeps one person waiting when two redeems are both under way before either finishes", waitsForLocks(2), async () => {
   const { redeem, redeemAsAnother } = await invitedSam();
 
   expect(await queuedBehindSamsLock(redeem, redeemAsAnother)).toEqual([ok(undefined), err("join-code-not-valid")]);
 });
 
-it("records a wait only if its redeem comes before the end of the joiner's Session, when both are under way", async () => {
+it("records a wait only if its redeem comes before the end of the joiner's Session, when both are under way", waitsForLocks(4), async () => {
   const { endSessionsOf } = makePostgresSessionsRepository(db);
   const lockSessions = (trx: Transaction<Database>) => trx.selectFrom("sessions").select("token_hash").forUpdate().execute();
   const signedIn = async () => {
@@ -135,7 +132,7 @@ it("records a wait only if its redeem comes before the end of the joiner's Sessi
   expect(await endedFirst.findInvite()).toEqual(inviteForSam);
 });
 
-it("refuses a redeem that waits behind a new invite or the Household's deletion", async () => {
+it("refuses a redeem that waits behind a new invite or the Household's deletion", waitsForLocks(4), async () => {
   const first = await invitedSam();
   expect(await queuedBehindSamsLock(first.replace, first.redeem)).toEqual([ok(undefined), err("join-code-not-valid")]);
 
@@ -181,7 +178,7 @@ it("answers two people who redeem each other's expired invites without either ho
   expect((await invites.findByJoinCode(rileysCode))?.waitingJoin).toEqual(secondJoin);
 });
 
-it("ends the invite whether a cancel or a redeem comes first when both are under way", async () => {
+it("ends the invite whether a cancel or a redeem comes first when both are under way", waitsForLocks(4), async () => {
   const cancelledLast = await invitedSam();
   expect(await queuedBehind(db, lockSamsInvite, [cancelledLast.redeem, cancelledLast.cancel])).toEqual([
     ok(undefined),
@@ -197,7 +194,7 @@ it("ends the invite whether a cancel or a redeem comes first when both are under
   expect(await cancelledFirst.findInvite()).toBeUndefined();
 });
 
-it("leaves the next person waiting when a confirm fails for a joiner linked elsewhere", async () => {
+it("leaves the next person waiting when a confirm fails for a joiner linked elsewhere", waitsForLocks(2), async () => {
   await storeHouseholds(db, [alexAndSam, jordanAndRiley]);
   const invites = invitesWhileSignedIn();
   await invites.replace(inviteForSam, joinCode);
@@ -230,13 +227,13 @@ it("leaves the next person waiting when a confirm fails for a joiner linked else
   expect((await invites.findByJoinCode(joinCode))?.waitingJoin).toEqual(secondJoin);
 });
 
-it("links once when two confirms are both under way before either finishes", async () => {
+it("links once when two confirms are both under way before either finishes", waitsForLocks(2), async () => {
   const { confirm } = await samWaiting();
 
   expect(await queuedBehindSamsLock(confirm, confirm)).toEqual([ok(undefined), err("no-waiting-join")]);
 });
 
-it("lets the first of a confirm and a new invite win when both are under way", async () => {
+it("lets the first of a confirm and a new invite win when both are under way", waitsForLocks(4), async () => {
   const first = await samWaiting();
   expect(await queuedBehindSamsLock(first.confirm, first.replace)).toEqual([
     ok(undefined),
@@ -247,7 +244,7 @@ it("lets the first of a confirm and a new invite win when both are under way", a
   expect(await queuedBehindSamsLock(second.replace, second.confirm)).toEqual([ok(undefined), err("no-waiting-join")]);
 });
 
-it("lets the first of a confirm and a decline win when both are under way", async () => {
+it("lets the first of a confirm and a decline win when both are under way", waitsForLocks(4), async () => {
   const first = await samWaiting();
   expect(await queuedBehind(db, lockSamsInvite, [first.confirm, first.decline])).toEqual([
     ok(undefined),
@@ -261,7 +258,7 @@ it("lets the first of a confirm and a decline win when both are under way", asyn
   ]);
 });
 
-it("deletes the Household whether a redeem or a confirm is under way before or after", async () => {
+it("deletes the Household whether a redeem or a confirm is under way before or after", waitsForLocks(6), async () => {
   const redeemed = await invitedSam();
   expect(await queuedBehindSamsLock(redeemed.redeem, redeemed.deleteHousehold)).toEqual([ok(undefined), undefined]);
 
