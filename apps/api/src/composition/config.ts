@@ -199,24 +199,29 @@ const appleAudiencesFrom = (env: Env, production: boolean) => {
 
 type Machine = { readonly networkAddress: () => string | undefined };
 
+type CallerAddressSetting = Pick<Config, "trustedProxies">;
+
+const callerAddressSettingFrom = (env: Env): CallerAddressSetting =>
+  env.LOVEKEEP_TRUSTED_PROXIES === undefined ? {} : { trustedProxies: trustedProxiesFrom(env.LOVEKEEP_TRUSTED_PROXIES) };
+
 type SettingsEveryAdapterSetReads = {
   readonly env: Env;
   readonly production: boolean;
   readonly port: number;
-  readonly trustedProxySetting: Pick<Config, "trustedProxies">;
+  readonly callerAddressSetting: CallerAddressSetting;
 };
 
 const fakesConfigFrom = (
-  { env, production, port, trustedProxySetting }: SettingsEveryAdapterSetReads,
+  { env, production, port, callerAddressSetting }: SettingsEveryAdapterSetReads,
   machine: Machine,
 ): Config => {
   if (production) throw new Error("The all-fakes API can't run in production");
   const host = env.LOVEKEEP_LISTEN_ON_NETWORK === "1" ? "0.0.0.0" : "127.0.0.1";
   const audioUploadOrigin = fakeAudioUploadOriginFrom(env, host, port, machine.networkAddress);
-  return { adapters: "fakes", host, port, audioUploadOrigin, ...trustedProxySetting };
+  return { adapters: "fakes", host, port, audioUploadOrigin, ...callerAddressSetting };
 };
 
-const postgresConfigFrom = ({ env, production, port, trustedProxySetting }: SettingsEveryAdapterSetReads): Config => {
+const postgresConfigFrom = ({ env, production, port, callerAddressSetting }: SettingsEveryAdapterSetReads): Config => {
   const databaseUrl = required(env, "DATABASE_URL");
   const appleAudiences = appleAudiencesFrom(env, production);
   const googleAudiences = googleAudiencesFrom(env.GOOGLE_AUDIENCES);
@@ -229,7 +234,7 @@ const postgresConfigFrom = ({ env, production, port, trustedProxySetting }: Sett
     adapters: "postgres",
     host: "0.0.0.0",
     port,
-    ...trustedProxySetting,
+    ...callerAddressSetting,
     databaseUrl,
     appleAudiences,
     googleAudiences,
@@ -246,8 +251,7 @@ export const readConfig = (env: Env, machine: Machine = { networkAddress: () => 
     env,
     production: env.NODE_ENV === "production",
     port: env.PORT === undefined ? 3000 : parse(env, "PORT", env.LOVEKEEP_ADAPTERS === "fakes" ? PortOrWhicheverIsFree : Port),
-    trustedProxySetting:
-      env.LOVEKEEP_TRUSTED_PROXIES === undefined ? {} : { trustedProxies: trustedProxiesFrom(env.LOVEKEEP_TRUSTED_PROXIES) },
+    callerAddressSetting: callerAddressSettingFrom(env),
   };
   if (env.LOVEKEEP_ADAPTERS === "fakes") return fakesConfigFrom(shared, machine);
   if (env.LOVEKEEP_ADAPTERS === "postgres") return postgresConfigFrom(shared);
