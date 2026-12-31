@@ -2,6 +2,7 @@ import { renderRouter } from "expo-router/testing-library";
 import * as NativeIntent from "../app/+native-intent";
 import ActionItemsRoute from "../app/action-items";
 import AgendaRoute from "../app/agenda";
+import ChooseLoveLanguagesRoute from "../app/choose-love-languages";
 import ConsentRoute from "../app/consent";
 import HouseholdRoute from "../app/household";
 import ImportantDatesRoute from "../app/important-dates";
@@ -31,6 +32,7 @@ export const renderAppWith = (deps: Deps, { openedAt = "/" }: { readonly openedA
       index: HomeRoute,
       household: HouseholdRoute,
       "love-languages": LoveLanguagesRoute,
+      "choose-love-languages": ChooseLoveLanguagesRoute,
       "invite-partner": InvitePartnerRoute,
       "join-code": JoinCodeRoute,
       schedule: ScheduleRoute,

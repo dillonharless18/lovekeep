@@ -1,7 +1,6 @@
-import type { LoveLanguages } from "@lovekeep/shared";
 import { screen } from "@testing-library/react-native";
 import { initI18n } from "../i18n";
-import { alexsPhone, alexWithSamNotYetJoined, bothJoined, type Couple } from "../test-support/couple";
+import { alexsPhone, alexWithSamNotYetJoined, bothJoined, choosesLoveLanguages, type Couple } from "../test-support/couple";
 import { press } from "../test-support/on-screen";
 
 beforeAll(async () => {
@@ -10,14 +9,6 @@ beforeAll(async () => {
 
 const CREDIT =
   "The idea of love languages comes from Gary Chapman's book The 5 Love Languages. These descriptions are Lovekeep's own.";
-
-const chooses = async ({ api }: Couple, person: string, loveLanguages: LoveLanguages) => {
-  const household = await api.getHousehold(person);
-  const you = household.ok && household.value.members.find((member) => member.you);
-  if (!you) throw new Error("Nobody is you");
-  const set = await api.setLoveLanguages(person, you.id, loveLanguages);
-  if (!set.ok) throw new Error(set.error);
-};
 
 const alexOpensTheHousehold = async (couple: Couple) => {
   const phone = await alexsPhone(couple);
@@ -36,11 +27,11 @@ describe("the Household screen", () => {
 
   it("shows both partners', first then second, and what the other phone sets meanwhile", async () => {
     const couple = await bothJoined();
-    await chooses(couple, couple.alex, ["physical-touch"]);
+    await choosesLoveLanguages(couple, couple.alex, ["physical-touch"]);
     const { backToLovekeep } = await alexOpensTheHousehold(couple);
     expect(screen.getByRole("button", { name: "Alex: Physical touch" })).toBeOnTheScreen();
 
-    await chooses(couple, couple.sam, ["quality-time", "acts-of-service"]);
+    await choosesLoveLanguages(couple, couple.sam, ["quality-time", "acts-of-service"]);
     await backToLovekeep();
 
     expect(await screen.findByRole("button", { name: "Sam: Quality time, then Acts of service" })).toBeOnTheScreen();
@@ -64,8 +55,8 @@ describe("what each Love language means", () => {
 
   it("opens from a partner's Love languages, says whose each one is, and leads back", async () => {
     const couple = await bothJoined();
-    await chooses(couple, couple.alex, ["acts-of-service", "quality-time"]);
-    await chooses(couple, couple.sam, ["quality-time"]);
+    await choosesLoveLanguages(couple, couple.alex, ["acts-of-service", "quality-time"]);
+    await choosesLoveLanguages(couple, couple.sam, ["quality-time"]);
     await alexOpensTheHousehold(couple);
 
     await press("Sam: Quality time");

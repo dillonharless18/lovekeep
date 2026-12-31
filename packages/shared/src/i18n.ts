@@ -92,6 +92,26 @@ export const translations = {
           "Feeling loved when someone makes the day easier: takes a chore off the list, handles the thing that was being dreaded.",
         "physical-touch": "Feeling loved through closeness: a hug, a held hand, sitting side by side.",
       } satisfies Record<LoveLanguage, string>,
+      choosing: {
+        title: { yours: "Your love languages", partners: "{{name}}'s love languages" },
+        intro: {
+          yours: "Pick the one or two ways you most feel loved, starting with what matters most to you.",
+          partners: "Pick for {{name}} until they join. Once {{name}} is on Lovekeep on their own phone, only they can change these.",
+        },
+        first: "First",
+        second: "Second (optional)",
+        as: { first: "as first", second: "as second" },
+        noSecond: "No second",
+        whatClearClears: "what you've picked",
+        save: "Save",
+        onlyTheirs: "Only {{name}} can change these.",
+      },
+      notSaved: {
+        theirsNow: "{{name}} has joined Lovekeep, so only they can change these now. Nothing was saved.",
+        householdChanged: "Your household changed just then, so this wasn't saved. Look again, then save if it's still right.",
+        memberGone: "That person is no longer in your household, so this wasn't saved.",
+        tooManyChanges: "You've changed a few things just now, so this wasn't saved. Wait a minute, then try again.",
+      },
       credit:
         "The idea of love languages comes from Gary Chapman's book The 5 Love Languages. These descriptions are Lovekeep's own.",
     },
@@ -519,7 +539,7 @@ export const translations = {
       leave: "Leave",
       leaveQuestion: "Leave this household?",
       leaveBody:
-        "You're signed out on every phone and can't see anything here any more. {{partner}} keeps your name, your topics, your to-dos, and the meetings and dates. Topics you've made private since the last meeting you both agreed to record are deleted for good. Your email address comes off your name. If Lovekeep emailed you a calendar invite, the meetings stay on your calendar and Lovekeep keeps that address until the meeting schedule next changes. Then it emails you a cancellation. To come back, you'd need a new code from {{partner}}, who'd have to let you in. If you'd like a copy of your data, export it first.",
+        "You're signed out on every phone and can't see anything here any more. {{partner}} keeps your name, your topics, your to-dos, and the meetings and dates. Topics you've made private since the last meeting you both agreed to record are deleted for good. Your email address and your love languages come off your name. If Lovekeep emailed you a calendar invite, the meetings stay on your calendar and Lovekeep keeps that address until the meeting schedule next changes. Then it emails you a cancellation. To come back, you'd need a new code from {{partner}}, who'd have to let you in. If you'd like a copy of your data, export it first.",
       stay: "Stay",
       signInAgainToLeave: "This phone is no longer signed in. Sign in again to check whether you've left.",
       partnerHasLeft: "You're now the only one here, so there's nobody to leave this household to. You can delete it instead.",

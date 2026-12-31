@@ -6,6 +6,7 @@ import {
   afterHouseholdLoaded,
   afterHouseholdSaved,
   afterLaunch,
+  afterLoveLanguagesSet,
   afterSignIn,
   afterSignInFailed,
   errorOnceSettled,
@@ -160,6 +161,32 @@ describe("afterHouseholdSaved", () => {
       });
     },
   );
+});
+
+describe("afterLoveLanguagesSet", () => {
+  it("holds the Household as saved", () => {
+    expect(afterLoveLanguagesSet("session-1", ok(alexAndSam))).toEqual({
+      kind: "show",
+      state: { status: "ready", sessionToken: "session-1", household: alexAndSam },
+    });
+  });
+
+  it("signs out when the API no longer accepts the session", () => {
+    expect(afterLoveLanguagesSet("session-1", err("signed-out"))).toEqual({ kind: "sign-out", by: "lovekeep" });
+  });
+
+  it.each(["unreachable", "rate-limited"] as const)("stays put and reports %s", (error) => {
+    expect(afterLoveLanguagesSet("session-1", err(error))).toEqual({ kind: "stay", problem: error });
+  });
+
+  it.each([
+    ["love-languages-owned-by-member", "love-languages-owned-by-member"],
+    ["household-changed", "household-changed"],
+    ["member-not-in-household", "member-not-in-household"],
+    ["household-not-set-up", "household-changed"],
+  ] as const)("looks at the Household again after %s, and reports %s", (error, problem) => {
+    expect(afterLoveLanguagesSet("session-1", err(error))).toEqual({ kind: "recheck", sessionToken: "session-1", problem });
+  });
 });
 
 describe("afterAccountEnded", () => {
