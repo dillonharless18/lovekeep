@@ -471,6 +471,7 @@ describe("the database", () => {
       const refusal = refusalOf(() => read({ DATABASE_URL: url, [name]: value }));
 
       expect(refusal).toContain(`DATABASE_URL and ${name} can't both be set`);
+      expect(refusal).not.toContain(url);
       expect(refusal).not.toContain(databasePassword);
     });
 
@@ -488,6 +489,7 @@ describe("the database", () => {
 
     it.each([
       { name: "LOVEKEEP_DATABASE_PORT", value: "not-a-port" },
+      { name: "LOVEKEEP_DATABASE_PORT", value: databasePassword },
       { name: "LOVEKEEP_DATABASE_HOST", value: "/var/run/postgresql" },
       { name: "LOVEKEEP_DATABASE_HOST", value: "lovekeep.example.com:5432" },
       { name: "LOVEKEEP_DATABASE_HOST", value: `postgres://lovekeep_app:${databasePassword}@lovekeep.example.com` },
