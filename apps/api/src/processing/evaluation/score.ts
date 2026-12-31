@@ -38,10 +38,8 @@ export type Score = {
 type Pairing<Expected, Item> = { readonly expected: Expected; readonly found: readonly Item[] };
 type Texted = { readonly text: string };
 
-const bestOf = <Item>(candidates: readonly Item[], pointsFor: (item: Item) => number) => {
-  const most = Math.max(...candidates.map(pointsFor));
-  return candidates.filter((candidate) => pointsFor(candidate) === most).slice(0, 1);
-};
+const mostPointsFirst = <Item>(items: readonly Item[], pointsFor: (item: Item) => number) =>
+  items.toSorted((one, other) => pointsFor(other) - pointsFor(one));
 
 const partsOf = <Item extends Texted>(matches: readonly RegExp[], items: readonly Item[]): readonly Item[] => {
   const parts = matches.flatMap((pattern) => items.find(({ text }) => pattern.test(text)) ?? []);
@@ -53,14 +51,40 @@ const pair = <Expected extends ExpectedItem, Item extends Texted>(
   items: readonly Item[],
   pointsFor: (item: Item, expected: Expected) => number,
   halvesOf: (expected: Expected) => readonly RegExp[] = () => [],
-): readonly Pairing<Expected, Item>[] =>
-  expected.reduce<readonly Pairing<Expected, Item>[]>((pairings, next) => {
-    const taken = pairings.flatMap(({ found }) => found);
-    const left = items.filter((item) => !taken.includes(item));
+): readonly Pairing<Expected, Item>[] => {
+  const mostItemsUsed = expected.reduce((total, next) => total + Math.max(1, halvesOf(next).length), 0);
+
+  const worthOf = (pairings: readonly Pairing<Expected, Item>[]) => ({
+    finds: pairings.filter(({ found }) => found.length > 0).length,
+    points: pairings.flatMap(({ expected: next, found }) => found.map((item) => pointsFor(item, next))).reduce((total, points) => total + points, 0),
+  });
+
+  const betterOf = (one: readonly Pairing<Expected, Item>[], other: readonly Pairing<Expected, Item>[]) => {
+    const [first, second] = [worthOf(one), worthOf(other)];
+    return second.finds > first.finds || (second.finds === first.finds && second.points > first.points) ? other : one;
+  };
+
+  const waysToFind = (next: Expected, left: readonly Item[]): readonly (readonly Item[])[] => {
     const whole = left.filter(({ text }) => next.matches.every((pattern) => pattern.test(text)));
-    const best = bestOf(whole, (item) => pointsFor(item, next));
-    return [...pairings, { expected: next, found: best.length === 0 ? partsOf(halvesOf(next), left) : best }];
-  }, []);
+    if (whole.length === 0) return [partsOf(halvesOf(next), left)];
+    return mostPointsFirst(whole, (item) => pointsFor(item, next)).slice(0, mostItemsUsed).map((item) => [item]);
+  };
+
+  const bestPairing = ([next, ...rest]: readonly Expected[], left: readonly Item[]): readonly Pairing<Expected, Item>[] =>
+    next === undefined
+      ? []
+      : [...waysToFind(next, left), []]
+          .map((found): readonly Pairing<Expected, Item>[] => [
+            { expected: next, found },
+            ...bestPairing(
+              rest,
+              left.filter((item) => !found.includes(item)),
+            ),
+          ])
+          .reduce(betterOf);
+
+  return bestPairing(expected, items);
+};
 
 const checked = <Expected extends ExpectedItem, Item>(
   pairings: readonly Pairing<Expected, Item>[],

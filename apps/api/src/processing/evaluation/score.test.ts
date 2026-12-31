@@ -93,13 +93,42 @@ describe("scoring a Meeting analysis", () => {
     expect(scoreAnalysis(twice, right).found).toEqual({ right: 4, of: 5 });
   });
 
-  it.each([
-    ["first", (wrong: MeetingAnalysis["actionItems"][number]) => [wrong, cabin, paint]],
-    ["last", (wrong: MeetingAnalysis["actionItems"][number]) => [cabin, paint, wrong]],
-  ])("scores the best of two items that say what was expected, with the worse one listed %s", (_, listed) => {
-    const wrong = { text: "Clean the cabin", owner: { kind: "speaker", speaker: "Speaker 1" }, dueOn: null } as const;
+  const analysisWith = (actionItems: MeetingAnalysis["actionItems"], memories: MeetingAnalysis["memories"] = []): MeetingAnalysis => ({
+    ...right,
+    actionItems: [...actionItems, paint],
+    memories: [...memories],
+  });
+  const quiet = { text: "Sam loves a quiet place", kind: "preference" } as const;
 
-    expect(scoreAnalysis(meeting, { ...right, actionItems: listed(wrong) })).toEqual({ ...fullMarks, extraItems: 1 });
+  it.each([
+    ["owner", analysisWith([{ ...cabin, owner: null }, cabin], [quiet])],
+    ["owner, listed first", analysisWith([cabin, { ...cabin, owner: null }], [quiet])],
+    ["due date", analysisWith([{ ...cabin, dueOn: null }, cabin], [quiet])],
+    ["due date, listed first", analysisWith([cabin, { ...cabin, dueOn: null }], [quiet])],
+    ["Memory kind", analysisWith([cabin], [{ ...quiet, kind: "concern" }, quiet])],
+    ["Memory kind, listed first", analysisWith([cabin], [quiet, { ...quiet, kind: "concern" }])],
+  ])("scores the item with the right %s when two say what was expected", (_, analysis) => {
+    expect(scoreAnalysis(meeting, analysis)).toEqual({ ...fullMarks, extraItems: 1 });
+  });
+
+  it("shares items out so that the most owners and due dates are right, whichever is listed first", () => {
+    const paintTheCabin = { text: "Paint the cabin", owner: cabin.owner, dueOn: null };
+    const paintTheCabinLate = { ...paintTheCabin, dueOn: "2027-01-16" };
+    const scoreOf = (actionItems: MeetingAnalysis["actionItems"]) => scoreAnalysis(meeting, { ...right, actionItems });
+    const shared = { found: { right: 4, of: 4 }, owners: { right: 1, of: 2 }, dueDates: { right: 1, of: 2 } };
+
+    expect(scoreOf([paintTheCabin, paintTheCabinLate])).toMatchObject(shared);
+    expect(scoreOf([paintTheCabinLate, paintTheCabin])).toMatchObject(shared);
+  });
+
+  it("scores the item listed first when two are equally right, so order decides which mistake is named, not how many are found or right", () => {
+    const [noOwner, noDate] = [
+      { ...cabin, owner: null },
+      { ...cabin, dueOn: null },
+    ];
+
+    expect(scoreAnalysis(meeting, analysisWith([noOwner, noDate], [quiet]))).toMatchObject({ found: fullMarks.found, mistakes: ["wrong owner: Book the cabin"] });
+    expect(scoreAnalysis(meeting, analysisWith([noDate, noOwner], [quiet]))).toMatchObject({ found: fullMarks.found, mistakes: ["wrong due date: Book the cabin"] });
   });
 
   it("takes an expected item that may be split as found in two items, and never in one half", () => {
