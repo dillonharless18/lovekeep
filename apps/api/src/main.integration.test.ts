@@ -1,9 +1,12 @@
 import { createServer } from "node:net";
+import { setTimeout } from "node:timers/promises";
 import { sql, type Kysely } from "kysely";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { makeMigrator, migrations, type Database } from "./postgres/database";
 import { makeFreshDatabases } from "./testing/fresh-databases";
+import { afterEarlyExit, MOST_API_STARTS, type Exit } from "./testing/lost-port";
 import { startEntryPoint } from "./testing/run-entry-point";
+import { ENTRY_POINT_LIMIT_MS, INTEGRATION_TEST_LIMIT_MS } from "./testing/time-limits";
 
 const LAST_MIGRATION = Object.keys(migrations).sort().at(-1);
 
@@ -18,19 +21,27 @@ afterEach(async () => {
 
 afterAll(databases.closeAll);
 
-const freePort = () =>
-  new Promise<number>((resolve, reject) => {
-    const probe = createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const address = probe.address();
+const API_HOST = "0.0.0.0";
+const LISTENING = "listening on";
+
+const holdPort = () =>
+  new Promise<{ readonly port: number; readonly release: () => Promise<void> }>((resolve, reject) => {
+    const holder = createServer();
+    holder.once("error", reject);
+    holder.listen(0, API_HOST, () => {
+      const address = holder.address();
       const port = typeof address === "object" && address !== null ? address.port : 0;
-      probe.close(() => resolve(port));
+      resolve({ port, release: () => new Promise((released) => holder.close(() => released())) });
     });
   });
 
-const startApi = async (databaseUrl: string) => {
-  const port = await freePort();
+const freePort = async () => {
+  const { port, release } = await holdPort();
+  await release();
+  return port;
+};
+
+const startOn = (port: number, databaseUrl: string) => {
   const api = startEntryPoint("src/main.ts", [], {
     LOVEKEEP_ADAPTERS: "postgres",
     PORT: String(port),
@@ -46,10 +57,46 @@ const startApi = async (databaseUrl: string) => {
   return { ...api, url: `http://127.0.0.1:${port}` };
 };
 
-const outputOnceListening = async (api: Awaited<ReturnType<typeof startApi>>) => {
-  await expect.poll(api.output, { timeout: 50_000 }).toContain("listening on");
-  return api.output().split("\n").filter(Boolean);
+const exitBeforeListening = async ({ exited, output }: ReturnType<typeof startOn>): Promise<Exit | undefined> => {
+  const listening = new AbortController();
+  const untilListening = async () => {
+    while (!output().includes(LISTENING)) await setTimeout(50, undefined, { signal: listening.signal });
+    return undefined;
+  };
+  try {
+    return await Promise.race([exited, untilListening()]);
+  } finally {
+    listening.abort();
+  }
 };
+
+type ApiStart = { readonly portFor?: (start: number) => Promise<number>; readonly print?: (line: string) => void };
+
+const settledApi = async (databaseUrl: string, { portFor = freePort, print = console.warn }: ApiStart = {}) => {
+  for (let start = 1; ; start += 1) {
+    const port = await portFor(start);
+    const api = startOn(port, databaseUrl);
+    const exit = await exitBeforeListening(api);
+    if (!exit) return { kind: "listening", api } as const;
+    const next = afterEarlyExit(exit, { port, start });
+    if (next.kind === "failed") return { kind: "exited", ...exit } as const;
+    print(next.line);
+  }
+};
+
+const startApi = async (databaseUrl: string, options?: ApiStart) => {
+  const settled = await settledApi(databaseUrl, options);
+  if (settled.kind === "exited") throw new Error(`The API exited with ${settled.exitCode} before it listened\n${settled.output}`);
+  return settled.api;
+};
+
+const refusalToStart = async (databaseUrl: string, options?: ApiStart) => {
+  const settled = await settledApi(databaseUrl, options);
+  if (settled.kind === "listening") throw new Error(`The API started\n${settled.api.output()}`);
+  return settled;
+};
+
+const linesOf = (api: Awaited<ReturnType<typeof startApi>>) => api.output().split("\n").filter(Boolean);
 
 const appliedMigrations = async (db: Kysely<Database>) =>
   (await sql<{ name: string }>`select name from kysely_migration`.execute(db)).rows.map(({ name }) => name);
@@ -58,18 +105,20 @@ const closeOtherConnections = (db: Kysely<Database>) =>
   sql`select pg_terminate_backend(pid) from pg_stat_activity
     where datname = current_database() and pid <> pg_backend_pid()`.execute(db);
 
-describe("the API on Postgres", () => {
+describe("the API on Postgres", { timeout: MOST_API_STARTS * ENTRY_POINT_LIMIT_MS + INTEGRATION_TEST_LIMIT_MS }, () => {
   it("refuses to start while a migration is pending, says to run migrate, and applies nothing", async () => {
     const { db, url } = await databases.createMigrated();
     await makeMigrator(db).migrateDown();
 
-    const { exitCode, output } = await (await startApi(url)).exited;
+    const printed: string[] = [];
+    const { exitCode, output } = await refusalToStart(url, { print: (line) => printed.push(line) });
 
+    expect(printed).toEqual([]);
     expect(exitCode).toBe(1);
     expect(output).toContain(
       `The database is missing migrations this server needs (${LAST_MIGRATION}). Run "npm run migrate -w apps/api -- up"`,
     );
-    expect(output).not.toContain("listening on");
+    expect(output).not.toContain(LISTENING);
     expect(output).not.toContain(PASSWORD);
     expect(await appliedMigrations(db)).not.toContain(LAST_MIGRATION);
   });
@@ -77,7 +126,7 @@ describe("the API on Postgres", () => {
   it("refuses to start on an empty database and leaves it empty", async () => {
     const { db, url } = await databases.create();
 
-    expect((await (await startApi(url)).exited).exitCode).toBe(1);
+    expect((await refusalToStart(url)).exitCode).toBe(1);
 
     expect(await db.introspection.getTables({ withInternalKyselyTables: true })).toEqual([]);
   });
@@ -86,7 +135,7 @@ describe("the API on Postgres", () => {
     const { db, url } = await databases.createMigrated();
 
     const api = await startApi(url);
-    expect(await outputOnceListening(api)).toEqual([expect.stringContaining("Lovekeep API (postgres) listening on")]);
+    expect(linesOf(api)).toEqual([expect.stringContaining("Lovekeep API (postgres) listening on")]);
     expect((await fetch(`${api.url}/health`)).status).toBe(200);
   });
 
@@ -94,7 +143,7 @@ describe("the API on Postgres", () => {
     const { db, url } = await databases.createMigrated();
     await sql`insert into kysely_migration (name, timestamp) values ('209912312359-newer', '2099-12-31T23:59:00.000Z')`.execute(db);
 
-    expect(await outputOnceListening(await startApi(url))).toEqual([
+    expect(linesOf(await startApi(url))).toEqual([
       `The database holds 1 migration this server doesn't know: "209912312359-newer"`,
       expect.stringContaining("Lovekeep API (postgres) listening on"),
     ]);
@@ -103,7 +152,6 @@ describe("the API on Postgres", () => {
   it("keeps answering after Postgres closes its idle connections", async () => {
     const { db, url } = await databases.createMigrated();
     const api = await startApi(url);
-    await outputOnceListening(api);
     const statusForAnUnknownSession = async () =>
       (await fetch(`${api.url}/household`, { headers: { authorization: "Bearer nobody" } })).status;
     expect(await statusForAnUnknownSession()).toBe(401);
@@ -113,5 +161,33 @@ describe("the API on Postgres", () => {
     await expect.poll(api.output, { timeout: 10_000 }).toContain("Database connection lost (error 57P01)");
     expect(await statusForAnUnknownSession()).toBe(401);
     expect(api.output()).not.toContain(PASSWORD);
+  });
+
+  it("is started again on a new port when another process holds the one it was given, saying so", async () => {
+    const { url } = await databases.createMigrated();
+    const held = await holdPort();
+    const printed: string[] = [];
+
+    const api = await startApi(url, {
+      portFor: async (start) => (start === 1 ? held.port : freePort()),
+      print: (line) => printed.push(line),
+    }).finally(held.release);
+
+    expect(printed).toEqual([`The API lost port ${held.port} to another process. Making start 2 of 3 on a new port.`]);
+    expect((await fetch(`${api.url}/health`)).status).toBe(200);
+  });
+
+  it("is given up on, with the reason, once its third port is held too", async () => {
+    const { url } = await databases.createMigrated();
+    const held = await holdPort();
+    const printed: string[] = [];
+
+    const { output } = await refusalToStart(url, {
+      portFor: async () => held.port,
+      print: (line) => printed.push(line),
+    }).finally(held.release);
+
+    expect(printed).toHaveLength(2);
+    expect(output).toContain(`EADDRINUSE: address already in use ${API_HOST}:${held.port}`);
   });
 });
