@@ -20,7 +20,7 @@ import { composeRemindersOnPostgres } from "./postgres-reminders";
 import { makeCryptoIdGenerator } from "../ids/crypto-id-generator";
 import { makePostgresMeetingsRepository } from "../meetings/postgres-meetings-repository";
 import { makeMeetings } from "../meetings/shell";
-import { connectDatabase } from "../postgres/database";
+import { connectDatabase, type DatabaseConnection } from "../postgres/database";
 import { checkSchemaBeforeStarting } from "../postgres/schema";
 import { makePostgresRequestCounter } from "../request-limits/postgres-request-counter";
 import { makeRequestLimits } from "../request-limits/shell";
@@ -40,7 +40,7 @@ import { makeTopics } from "../topics/shell";
 import { makeStorageQueueWorkQueue, type StorageQueueWorkQueueConfig } from "../work-queue/storage-queue-work-queue";
 
 export const composeWithPostgres = async (config: {
-  readonly databaseUrl: string;
+  readonly database: DatabaseConnection;
   readonly appleAudiences: readonly string[];
   readonly googleAudiences: readonly string[];
   readonly calendarInvites: CalendarInvitesConfig;
@@ -49,7 +49,7 @@ export const composeWithPostgres = async (config: {
   readonly workQueue: StorageQueueWorkQueueConfig;
   readonly expoAccessToken?: string;
 }): Promise<Composition> => {
-  const db = connectDatabase(config.databaseUrl);
+  const db = connectDatabase(config.database);
   await checkSchemaBeforeStarting(db);
 
   const sessions = makeSessions({

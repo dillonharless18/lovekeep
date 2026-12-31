@@ -9,7 +9,7 @@ import { composeRemindersOnPostgres } from "./postgres-reminders";
 import { reminderDispatchOf } from "./reminder-dispatch";
 
 export const composeRemindersFunction = (config: RemindersFunctionConfig) => {
-  const db = connectDatabase(config.databaseUrl);
+  const db = connectDatabase({ kind: "url", url: config.databaseUrl });
   const parts = composeRemindersOnPostgres(db, config, {
     householdsRepository: makePostgresHouseholdsRepository(db),
     deviceTokensRepository: makePostgresDeviceTokensRepository(db),

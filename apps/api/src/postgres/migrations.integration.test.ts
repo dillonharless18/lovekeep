@@ -737,7 +737,7 @@ describe("the database's time limits", () => {
   });
 
   const connectWith = (limits: { readonly statementMs: number; readonly answerMs: number }) => {
-    const db = connectDatabase(url, { limits: { connectMs: 5_000, ...limits } });
+    const db = connectDatabase({ kind: "url", url }, { limits: { connectMs: 5_000, ...limits } });
     opened.push(db);
     return db;
   };

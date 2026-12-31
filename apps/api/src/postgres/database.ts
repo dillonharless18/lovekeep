@@ -240,15 +240,34 @@ const reportingEachLossOnce = (pool: pg.Pool, report: ReportConnectionLost) => {
   return pool;
 };
 
+export type DatabaseConnection =
+  | { readonly kind: "url"; readonly url: string }
+  | {
+      readonly kind: "verified-tls";
+      readonly host: string;
+      readonly port: number;
+      readonly name: string;
+      readonly user: string;
+      readonly password: string;
+      readonly caCertificates: string;
+    };
+
+const poolConfigFor = (database: DatabaseConnection): pg.PoolConfig => {
+  if (database.kind === "url") return { connectionString: database.url };
+  const { host, port, name, user, password, caCertificates } = database;
+  // Without an explicit rejectUnauthorized, NODE_TLS_REJECT_UNAUTHORIZED=0 in the environment turns verification off.
+  return { host, port, database: name, user, password, ssl: { ca: caCertificates, rejectUnauthorized: true } };
+};
+
 export const connectDatabase = (
-  connectionString: string,
+  database: DatabaseConnection,
   {
     limits = DATABASE_TIME_LIMITS,
     reportConnectionLost = logConnectionLost,
   }: { readonly limits?: DatabaseTimeLimits; readonly reportConnectionLost?: ReportConnectionLost } = {},
 ) => {
   const pool = new pg.Pool({
-    connectionString,
+    ...poolConfigFor(database),
     connectionTimeoutMillis: limits.connectMs,
     statement_timeout: limits.statementMs,
     query_timeout: limits.answerMs,

@@ -23,7 +23,7 @@ afterEach(async () => {
 
 describe("connectDatabase", () => {
   it("gives up on a database that takes the connection but never answers", async () => {
-    const db = connectDatabase(await startSilentDatabase(), { limits: { connectMs: 100, statementMs: 1_000, answerMs: 1_000 } });
+    const db = connectDatabase({ kind: "url", url: await startSilentDatabase() }, { limits: { connectMs: 100, statementMs: 1_000, answerMs: 1_000 } });
     const startedAt = Date.now();
 
     await expect(sql`select 1`.execute(db)).rejects.toThrow(/timeout/i);

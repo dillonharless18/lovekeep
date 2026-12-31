@@ -14,7 +14,7 @@ import { handleQueuedWork } from "../work-queue/handle-queued-work";
 import type { StoredAudioFunctionConfig } from "./config";
 
 export const composeWorkFunction = (config: StoredAudioFunctionConfig) => {
-  const db = connectDatabase(config.databaseUrl);
+  const db = connectDatabase({ kind: "url", url: config.databaseUrl });
   const idGenerator = makeCryptoIdGenerator();
   const processing = makeProcessing({
     householdsRepository: makePostgresHouseholdsRepository(db),
