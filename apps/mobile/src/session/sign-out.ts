@@ -1,6 +1,6 @@
 import type { DeviceToken, Result } from "@lovekeep/shared";
 import type { SignOutPlan } from "../push/core";
-import type { StayProblem, UnregisterDeviceTokenError } from "./core";
+import type { SessionEndedBy, StayProblem, UnregisterDeviceTokenError } from "./core";
 
 export type SignOutPresses = { readonly newest: number; readonly settled: number };
 
@@ -19,7 +19,7 @@ export type SignOutFacts = {
   readonly recordingStartedSince: boolean;
 };
 
-type Ended = { readonly kind: "sign-out"; readonly by: "person" | "lovekeep" };
+type Ended = { readonly kind: "sign-out"; readonly by: SessionEndedBy };
 type Dropped = { readonly kind: "drop" };
 type Overtaken = { readonly kind: "overtaken" };
 type Stays = { readonly kind: "stay"; readonly problem: StayProblem };
