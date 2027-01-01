@@ -84,26 +84,42 @@ const toStartedOn = (memberId: string, phoneId: string | null): MeetingPhone => 
   ...(phoneId === null ? {} : { phoneId: PhoneId.parse(phoneId) }),
 });
 
-const toMeeting = (row: Selectable<Database["meetings"]>): Meeting => {
+type MeetingRow = Selectable<Database["meetings"]>;
+
+const statusOf = (row: MeetingRow): MeetingStatus => {
   const status = MeetingStatus.safeParse(row.status);
   if (!status.success) throw new Error(`Unknown Meeting status: ${row.status}`);
-  const meeting: Meeting = {
+  return status.data;
+};
+
+const startOf = (row: MeetingRow) => ({
+  ...(row.started_by ? { startedOn: toStartedOn(row.started_by, row.started_on_phone) } : {}),
+  ...(row.consent ? { consent: toConsent(row.consent) } : {}),
+});
+
+const recordingOf = (row: MeetingRow) => ({
+  ...(row.upload_slot_until === null ? {} : { uploadSlotUntil: row.upload_slot_until }),
+  ...(row.upload_slot_number === 0 ? {} : { uploadSlotNumber: row.upload_slot_number }),
+  ...(row.upload_recording_number === null ? {} : { uploadRecordingNumber: row.upload_recording_number }),
+  ...(row.recording_discarded ? { recordingDiscarded: true as const } : {}),
+});
+
+const processingOf = (row: MeetingRow) => ({
+  ...(row.failure_reason === null ? {} : { failureReason: ProcessingFailureReason.parse(row.failure_reason) }),
+  ...(row.processing_lease_until === null ? {} : { processingLeaseUntil: row.processing_lease_until }),
+  ...(row.processing_attempts === 0 ? {} : { processingAttempts: row.processing_attempts }),
+});
+
+const toMeeting = (row: MeetingRow): Meeting => {
+  const status = statusOf(row);
+  return {
     id: MeetingId.parse(row.id),
     householdId: HouseholdId.parse(row.household_id),
-    status: status.data,
+    status,
     startedAt: row.started_at,
-  };
-  return {
-    ...meeting,
-    ...(row.started_by ? { startedOn: toStartedOn(row.started_by, row.started_on_phone) } : {}),
-    ...(row.consent ? { consent: toConsent(row.consent) } : {}),
-    ...(row.upload_slot_until === null ? {} : { uploadSlotUntil: row.upload_slot_until }),
-    ...(row.upload_slot_number === 0 ? {} : { uploadSlotNumber: row.upload_slot_number }),
-    ...(row.upload_recording_number === null ? {} : { uploadRecordingNumber: row.upload_recording_number }),
-    ...(row.recording_discarded ? { recordingDiscarded: true } : {}),
-    ...(row.failure_reason === null ? {} : { failureReason: ProcessingFailureReason.parse(row.failure_reason) }),
-    ...(row.processing_lease_until === null ? {} : { processingLeaseUntil: row.processing_lease_until }),
-    ...(row.processing_attempts === 0 ? {} : { processingAttempts: row.processing_attempts }),
+    ...startOf(row),
+    ...recordingOf(row),
+    ...processingOf(row),
   };
 };
 
