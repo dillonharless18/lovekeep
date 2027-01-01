@@ -28,11 +28,13 @@ export type SessionState =
 
 export type StayProblem = "unreachable" | "rate-limited";
 
+export type SessionEndedBy = "person" | "lovekeep";
+
 export type SessionDecision<Problem extends string = "unreachable"> =
   | { readonly kind: "show"; readonly state: SessionState }
   | { readonly kind: "check"; readonly sessionToken: string; readonly suggestedName?: string }
   | { readonly kind: "recheck"; readonly sessionToken: string; readonly problem: Problem }
-  | { readonly kind: "sign-out"; readonly by: "person" | "lovekeep" }
+  | { readonly kind: "sign-out"; readonly by: SessionEndedBy }
   | { readonly kind: "stay"; readonly problem: Problem };
 
 export const sessionTokenOf = (state: SessionState): string | undefined =>

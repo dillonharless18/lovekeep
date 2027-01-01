@@ -50,6 +50,7 @@ import {
   type RequestFailure,
   type SaveHouseholdError,
   type SessionDecision,
+  type SessionEndedBy,
   type SessionState,
   type StayProblem,
   type EndAccountRefusal,
@@ -123,6 +124,23 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     setState(next);
   }, []);
 
+  const endSession = useCallback(
+    async (by: SessionEndedBy) => {
+      signOutsSettled();
+      stateNow.current = { status: "signed-out" };
+      shownAt.current = nextTurn();
+      if (by === "person") recordingsGivenUp.byEndingTheSession();
+      await sessionStore.clear();
+      // No export or recording of this Household's data stays on the phone.
+      await exportSharer.clearLeftovers();
+      await recordingLeftovers.clearLeftovers();
+      uploadUnderWay.release();
+      setStillSignedIn(undefined);
+      show({ status: "signed-out" }, nextTurn());
+    },
+    [exportSharer, nextTurn, recordingLeftovers, sessionStore, show, signOutsSettled],
+  );
+
   const apply = useCallback(
     async function apply<Problem extends string>(
       decision: SessionDecision<Problem>,
@@ -134,17 +152,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
           if (keepsNoRecording(decision.state)) await recordingLeftovers.clearLeftovers();
           return ok(undefined);
         case "sign-out":
-          signOutsSettled();
-          stateNow.current = { status: "signed-out" };
-          shownAt.current = nextTurn();
-          if (decision.by === "person") recordingsGivenUp.byEndingTheSession();
-          await sessionStore.clear();
-          // No export or recording of this Household's data stays on the phone.
-          await exportSharer.clearLeftovers();
-          await recordingLeftovers.clearLeftovers();
-          uploadUnderWay.release();
-          setStillSignedIn(undefined);
-          show({ status: "signed-out" }, nextTurn());
+          await endSession(decision.by);
           return ok(undefined);
         case "check": {
           const loaded = await api.getHousehold(decision.sessionToken);
@@ -162,7 +170,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
           return err(decision.problem);
       }
     },
-    [api, exportSharer, nextTurn, recordingLeftovers, sessionStore, show, signOutsSettled],
+    [api, endSession, nextTurn, recordingLeftovers, show],
   );
 
   useEffect(() => {
