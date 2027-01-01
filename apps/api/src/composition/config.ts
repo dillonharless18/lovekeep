@@ -123,18 +123,16 @@ const caCertificatesFrom = (path: string, machine: Machine) => {
   return certificates.join("");
 };
 
-const databaseFrom = (env: Env, machine: Machine): DatabaseConnection => {
-  const production = env.NODE_ENV === "production";
-  const present = DATABASE_PARTS.filter((name) => env[name]);
-  const missing = DATABASE_PARTS.filter((name) => !env[name]);
-  if (env.DATABASE_URL) {
-    if (present.length > 0) throw new Error(`DATABASE_URL and ${present.join(", ")} can't both be set: the database is named once`);
-    if (production) {
-      throw new Error(`DATABASE_URL can't be used in production: name the database by its parts, ${DATABASE_PARTS.join(", ")}`);
-    }
-    return { kind: "url", url: env.DATABASE_URL };
+const databaseByUrl = (url: string, presentParts: readonly string[], production: boolean): DatabaseConnection => {
+  if (presentParts.length > 0) throw new Error(`DATABASE_URL and ${presentParts.join(", ")} can't both be set: the database is named once`);
+  if (production) {
+    throw new Error(`DATABASE_URL can't be used in production: name the database by its parts, ${DATABASE_PARTS.join(", ")}`);
   }
-  if (present.length === 0 && !production) throw new Error(`DATABASE_URL is required, or all of ${DATABASE_PARTS.join(", ")}`);
+  return { kind: "url", url };
+};
+
+const databaseByParts = (env: Env, machine: Machine): DatabaseConnection => {
+  const missing = DATABASE_PARTS.filter((name) => !env[name]);
   if (missing.length > 0) {
     throw new Error(`${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} required when the database is named by its parts`);
   }
@@ -147,6 +145,14 @@ const databaseFrom = (env: Env, machine: Machine): DatabaseConnection => {
     password: required(env, "LOVEKEEP_DATABASE_PASSWORD"),
     caCertificates: caCertificatesFrom(required(env, DATABASE_CA_FILE), machine),
   };
+};
+
+const databaseFrom = (env: Env, machine: Machine): DatabaseConnection => {
+  const production = env.NODE_ENV === "production";
+  const presentParts = DATABASE_PARTS.filter((name) => env[name]);
+  if (env.DATABASE_URL) return databaseByUrl(env.DATABASE_URL, presentParts, production);
+  if (presentParts.length === 0 && !production) throw new Error(`DATABASE_URL is required, or all of ${DATABASE_PARTS.join(", ")}`);
+  return databaseByParts(env, machine);
 };
 
 const connectionStringParts = (value: string): ReadonlyMap<string, string> =>
