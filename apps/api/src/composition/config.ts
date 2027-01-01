@@ -131,7 +131,8 @@ const databaseByUrl = (url: string, presentParts: readonly string[], production:
   return { kind: "url", url };
 };
 
-const databaseByParts = (env: Env, machine: Machine): DatabaseConnection => {
+const databaseByParts = (env: Env, machine: Machine, presentParts: readonly string[], production: boolean): DatabaseConnection => {
+  if (presentParts.length === 0 && !production) throw new Error(`DATABASE_URL is required, or all of ${DATABASE_PARTS.join(", ")}`);
   const missing = DATABASE_PARTS.filter((name) => !env[name]);
   if (missing.length > 0) {
     throw new Error(`${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} required when the database is named by its parts`);
@@ -150,9 +151,9 @@ const databaseByParts = (env: Env, machine: Machine): DatabaseConnection => {
 const databaseFrom = (env: Env, machine: Machine): DatabaseConnection => {
   const production = env.NODE_ENV === "production";
   const presentParts = DATABASE_PARTS.filter((name) => env[name]);
-  if (env.DATABASE_URL) return databaseByUrl(env.DATABASE_URL, presentParts, production);
-  if (presentParts.length === 0 && !production) throw new Error(`DATABASE_URL is required, or all of ${DATABASE_PARTS.join(", ")}`);
-  return databaseByParts(env, machine);
+  return env.DATABASE_URL
+    ? databaseByUrl(env.DATABASE_URL, presentParts, production)
+    : databaseByParts(env, machine, presentParts, production);
 };
 
 const connectionStringParts = (value: string): ReadonlyMap<string, string> =>

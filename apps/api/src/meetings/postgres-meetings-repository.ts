@@ -92,19 +92,21 @@ const statusOf = (row: MeetingRow): MeetingStatus => {
   return status.data;
 };
 
-const startOf = (row: MeetingRow) => ({
+const starterAndConsentOf = (row: MeetingRow): Pick<Meeting, "startedOn" | "consent"> => ({
   ...(row.started_by ? { startedOn: toStartedOn(row.started_by, row.started_on_phone) } : {}),
   ...(row.consent ? { consent: toConsent(row.consent) } : {}),
 });
 
-const recordingOf = (row: MeetingRow) => ({
+const recordingOf = (
+  row: MeetingRow,
+): Pick<Meeting, "uploadSlotUntil" | "uploadSlotNumber" | "uploadRecordingNumber" | "recordingDiscarded"> => ({
   ...(row.upload_slot_until === null ? {} : { uploadSlotUntil: row.upload_slot_until }),
   ...(row.upload_slot_number === 0 ? {} : { uploadSlotNumber: row.upload_slot_number }),
   ...(row.upload_recording_number === null ? {} : { uploadRecordingNumber: row.upload_recording_number }),
-  ...(row.recording_discarded ? { recordingDiscarded: true as const } : {}),
+  ...(row.recording_discarded ? { recordingDiscarded: true } : {}),
 });
 
-const processingOf = (row: MeetingRow) => ({
+const processingOf = (row: MeetingRow): Pick<Meeting, "failureReason" | "processingLeaseUntil" | "processingAttempts"> => ({
   ...(row.failure_reason === null ? {} : { failureReason: ProcessingFailureReason.parse(row.failure_reason) }),
   ...(row.processing_lease_until === null ? {} : { processingLeaseUntil: row.processing_lease_until }),
   ...(row.processing_attempts === 0 ? {} : { processingAttempts: row.processing_attempts }),
@@ -117,7 +119,7 @@ const toMeeting = (row: MeetingRow): Meeting => {
     householdId: HouseholdId.parse(row.household_id),
     status,
     startedAt: row.started_at,
-    ...startOf(row),
+    ...starterAndConsentOf(row),
     ...recordingOf(row),
     ...processingOf(row),
   };
